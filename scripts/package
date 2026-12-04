@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# 构建页面和插件二进制，打成宿主可安装的 tar.gz，参数是宿主所在服务器的平台
+set -euo pipefail
+cd "$(dirname "$0")/.."
+target="${1:-x86_64-unknown-linux-gnu}"
+case "$target" in
+  x86_64-unknown-linux-gnu|aarch64-unknown-linux-gnu) ;;
+  *) echo "只支持 x86_64-unknown-linux-gnu 或 aarch64-unknown-linux-gnu" >&2; exit 1 ;;
+esac
+# corepack 按当前目录的 packageManager 选 pnpm 版本
+(cd frontend && corepack pnpm install --frozen-lockfile && corepack pnpm build)
+# 打包工具与 SDK 取同一宿主版本
+[ -x .tools/bin/cpr-plugin ] || scripts/container cargo install --locked \
+  --git https://github.com/zyycn/codex-proxy-rs.git --tag v3.61.0 codex-proxy-plugin-cli --root /work/.tools
+scripts/cargo build --release --locked --target "$target"
+scripts/container /work/.tools/bin/cpr-plugin package \
+  --manifest /work/plugin.json \
+  --binary "/work/backend/target/$target/release/cpr-account-probe" \
+  --target "$target" \
+  --resource-map web=frontend/dist \
+  --output-dir /work/dist

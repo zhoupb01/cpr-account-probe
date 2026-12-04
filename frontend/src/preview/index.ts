@@ -1,0 +1,99 @@
+// @env browser
+import type { PluginHost } from '@/api'
+import { applyTheme, createTheme } from '@codex-proxy/ui/theme'
+
+// 本地 vite dev 用的模拟宿主，只用于看页面和交互，不调用真实账号
+const encoder = new TextEncoder()
+
+const accounts = [
+  {
+    id: 'acc-1',
+    name: 'openai-plus-01',
+    email: 'plus01@example.com',
+    provider: 'openai',
+    enabled: true,
+  },
+  {
+    id: 'acc-2',
+    name: 'openai-pro-02',
+    email: null,
+    provider: 'openai',
+    enabled: true,
+  },
+  {
+    id: 'acc-3',
+    name: 'xai-03',
+    email: 'xai03@example.com',
+    provider: 'xai',
+    enabled: true,
+  },
+  {
+    id: 'acc-4',
+    name: 'openai-paused',
+    email: null,
+    provider: 'openai',
+    enabled: false,
+  },
+]
+
+function json(value: unknown, status = 200) {
+  return { status, contentType: 'application/json', body: encoder.encode(JSON.stringify(value)).buffer }
+}
+
+function delay(ms: number) {
+  return new Promise(resolve => window.setTimeout(resolve, ms))
+}
+
+const request: PluginHost['request'] = async (input) => {
+  await delay(120)
+  const body = input.body
+    ? JSON.parse(input.body) as Record<string, string>
+    : {}
+  if (input.method === 'GET' && input.path === 'api/options') {
+    return json({
+      keys: [
+        { id: 'key-probe', name: '测试专用', enabled: true },
+        { id: 'key-off', name: '已停用 Key', enabled: false },
+      ],
+      accounts,
+    })
+  }
+  if (input.method === 'POST' && input.path === 'api/models') {
+    return json({
+      models: ['gpt-6.1-sol', 'gpt-6.1-sol-mini'],
+    })
+  }
+  if (input.method === 'POST' && input.path === 'api/probe') {
+    const started = Date.now()
+    await delay(900 + Math.random() * 900)
+    if (body.accountId === 'acc-3') {
+      return json({
+        accountId: body.accountId,
+        firstTokenMs: null,
+        totalMs: Date.now() - started,
+        output: '',
+        error: 'Upstream returned HTTP 429: rate limited',
+      })
+    }
+    return json({
+      accountId: body.accountId,
+      firstTokenMs: 420 + Math.round(Math.random() * 300),
+      totalMs: Date.now() - started,
+      output: '最坏情况下先摸出所有西瓜味（12 个）\n再摸出同一形状的全部苹果味和桃子味……\n\n答案：**21 个**',
+      error: null,
+    })
+  }
+  return json({ error: '未找到插件管理接口' }, 404)
+}
+
+export function installPreviewHost(): boolean {
+  if (!import.meta.env.DEV)
+    return false
+  const theme = new URLSearchParams(window.location.search).get('theme') === 'dark'
+    ? 'dark'
+    : 'light'
+  applyTheme(document.documentElement, createTheme({ scheme: theme }))
+  const host: PluginHost = { version: 2, theme, request }
+  Object.defineProperty(window, 'codexProxyPlugin', { configurable: true, value: host })
+  return true
+}

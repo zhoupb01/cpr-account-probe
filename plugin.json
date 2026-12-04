@@ -1,0 +1,30 @@
+{
+  "manifestVersion": 2,
+  "name": "account-probe",
+  "displayName": "账号测试",
+  "publisher": "zhoupb",
+  "version": "0.1.0",
+  "description": "给指定账号发一道题，看回答和耗时",
+  "license": "MIT",
+  "author": "zhoupb",
+  "engines": {
+    "codex-proxy-rs": ">=3.61.0, <4.0.0"
+  },
+  "main": "bin/plugin",
+  "runtime": "trustedProcess",
+  "contributes": {
+    "management": {
+      "version": 2
+    }
+  },
+  "configurationSchema": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+  },
+  "resources": {
+    "web/index.html": "text/html",
+    "web/app.js": "text/javascript",
+    "web/app.css": "text/css"
+  }
+}
