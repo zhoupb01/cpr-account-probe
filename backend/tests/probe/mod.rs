@@ -101,18 +101,19 @@ async fn close_stream(peer: &mut Peer) {
 async fn event_failures_keep_the_provider_message() {
     for data in [
         json!({"type":"error","message":"provider unavailable"}),
-        json!({"type":"response.failed","response":{"error":{"message":"provider unavailable"}}}),
+        json!({"type":"error","error":{"message":"provider unavailable","code":"server_is_overloaded","headers":{"retry-after":"307"}}}),
+        json!({"type":"response.failed","response":{"error":{"message":"provider unavailable","code":"server_error"}}}),
     ] {
         let mut peer = Peer::start().await;
         open_stream(&mut peer).await;
         let id = next_read(&mut peer).await;
-        events(&mut peer, id, vec![data]).await;
+        events(&mut peer, id, vec![data.clone()]).await;
         close_stream(&mut peer).await;
         assert_eq!(
             peer.api_result().await,
             (
                 200,
-                json!({"accountId":"acct8","output":"","firstTokenMs":null,"totalMs":0,"error":"provider unavailable"})
+                json!({"accountId":"acct8","output":"","firstTokenMs":null,"totalMs":0,"error":"provider unavailable","rawResponse":data})
             )
         );
     }
@@ -127,7 +128,7 @@ async fn execute_fault_is_a_probe_result() {
         peer.api_result().await,
         (
             200,
-            json!({"accountId":"acct8","output":"","firstTokenMs":null,"totalMs":0,"error":"account outside key scope"})
+            json!({"accountId":"acct8","output":"","firstTokenMs":null,"totalMs":0,"error":"account outside key scope","rawResponse":null})
         )
     );
 }
@@ -150,7 +151,7 @@ async fn read_fault_keeps_the_partial_answer() {
         peer.api_result().await,
         (
             200,
-            json!({"accountId":"acct8","output":"half","firstTokenMs":0,"totalMs":0,"error":"upstream disconnected"})
+            json!({"accountId":"acct8","output":"half","firstTokenMs":0,"totalMs":0,"error":"upstream disconnected","rawResponse":null})
         )
     );
 }
@@ -176,7 +177,7 @@ async fn deadline_covers_execute_and_closes_pending_read_with_partial_output() {
         peer.api_result().await,
         (
             200,
-            json!({"accountId":"acct8","output":"半","firstTokenMs":30000,"totalMs":170000,"error":"超过 170 秒没有结束"})
+            json!({"accountId":"acct8","output":"半","firstTokenMs":30000,"totalMs":170000,"error":"超过 170 秒没有结束","rawResponse":null})
         )
     );
 }
@@ -190,7 +191,7 @@ async fn deadline_also_stops_an_unanswered_execute() {
         peer.api_result().await,
         (
             200,
-            json!({"accountId":"acct8","output":"","firstTokenMs":null,"totalMs":170000,"error":"超过 170 秒没有结束"})
+            json!({"accountId":"acct8","output":"","firstTokenMs":null,"totalMs":170000,"error":"超过 170 秒没有结束","rawResponse":null})
         )
     );
 }
@@ -199,6 +200,51 @@ async fn eof(peer: &mut Peer) {
     let id = next_read(peer).await;
     peer.answer(id, json!({"events":0,"end":true}), vec![])
         .await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn terminal_events_return_the_full_json_alongside_the_measured_answer() {
+    for terminal in [
+        json!({
+            "type": "response.completed", "sequence_number": 9,
+            "response": {
+                "model": "m3-snapshot", "service_tier": "default",
+                "usage": {
+                    "input_tokens": 202, "output_tokens": 769,
+                    "output_tokens_details": {"reasoning_tokens": 516}, "total_tokens": 971
+                }
+            }
+        }),
+        json!({
+            "type": "response.incomplete", "sequence_number": 7,
+            "response": {"status": "incomplete", "incomplete_details": {"reason": "max_output_tokens"}}
+        }),
+    ] {
+        let mut peer = Peer::start().await;
+        open_stream(&mut peer).await;
+        let id = next_read(&mut peer).await;
+        advance(Duration::from_millis(8)).await;
+        events(
+            &mut peer,
+            id,
+            vec![json!({"type":"response.output_text.delta","delta":"answer"})],
+        )
+        .await;
+        let id = next_read(&mut peer).await;
+        advance(Duration::from_millis(12)).await;
+        events(&mut peer, id, vec![terminal.clone()]).await;
+        eof(&mut peer).await;
+        assert_eq!(
+            peer.api_result().await,
+            (
+                200,
+                json!({
+                    "accountId": "acct8", "output": "answer", "firstTokenMs": 8, "totalMs": 20,
+                    "error": null, "rawResponse": terminal
+                })
+            )
+        );
+    }
 }
 
 #[tokio::test(start_paused = true)]
@@ -240,7 +286,7 @@ async fn pinned_request_measures_only_nonempty_text_and_keeps_delta_order() {
         peer.api_result().await,
         (
             200,
-            json!({"accountId":"acct8","output":" 一\n二","firstTokenMs":20,"totalMs":43,"error":null})
+            json!({"accountId":"acct8","output":" 一\n二","firstTokenMs":20,"totalMs":43,"error":null,"rawResponse":null})
         )
     );
 }

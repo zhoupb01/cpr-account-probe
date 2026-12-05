@@ -68,20 +68,45 @@ const request: PluginHost['request'] = async (input) => {
     const started = Date.now()
     await delay(900 + Math.random() * 900)
     if (body.accountId === 'acc-3') {
+      const error = {
+        message: 'Our servers are currently overloaded. Please try again later.',
+        type: 'service_unavailable_error',
+        param: null,
+        code: 'server_is_overloaded',
+        headers: { 'retry-after': '307', 'retry-after-ms': '307000' },
+      }
       return json({
         accountId: body.accountId,
         firstTokenMs: null,
         totalMs: Date.now() - started,
         output: '',
-        error: 'Upstream returned HTTP 429: rate limited',
+        error: error.message,
+        rawResponse: { type: 'error', sequence_number: 3, error },
       })
     }
+    const usage = body.accountId === 'acc-1'
+      ? {
+          input_tokens: 202,
+          output_tokens: 769,
+          output_tokens_details: { reasoning_tokens: 516 },
+          total_tokens: 971,
+        }
+      : {
+          input_tokens: 250,
+          output_tokens: 813,
+          output_tokens_details: { reasoning_tokens: 486 },
+          total_tokens: 1063,
+        }
     return json({
       accountId: body.accountId,
       firstTokenMs: 420 + Math.round(Math.random() * 300),
       totalMs: Date.now() - started,
       output: '最坏情况下先摸出所有西瓜味（12 个）\n再摸出同一形状的全部苹果味和桃子味……\n\n答案：**21 个**',
       error: null,
+      rawResponse: {
+        type: 'response.completed',
+        response: { model: body.model, service_tier: 'default', usage },
+      },
     })
   }
   return json({ error: '未找到插件管理接口' }, 404)

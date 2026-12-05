@@ -27,6 +27,7 @@ pub(super) struct ProbeRequest {
 struct Output {
     text: String,
     first_token_ms: Option<u128>,
+    raw_response: Option<Value>,
 }
 
 impl Output {
@@ -51,18 +52,25 @@ impl Output {
                     self.text.push_str(delta);
                 }
             }
+            Some("response.completed") | Some("response.incomplete") => {
+                self.raw_response = Some(data);
+            }
             Some("error") => {
-                return Err(data["message"]
+                let message = data["message"]
                     .as_str()
                     .or_else(|| data["error"]["message"].as_str())
                     .unwrap_or("模型返回错误")
-                    .into());
+                    .to_owned();
+                self.raw_response = Some(data);
+                return Err(message);
             }
             Some("response.failed") => {
-                return Err(data["response"]["error"]["message"]
+                let message = data["response"]["error"]["message"]
                     .as_str()
                     .unwrap_or("模型请求失败")
-                    .into());
+                    .to_owned();
+                self.raw_response = Some(data);
+                return Err(message);
             }
             _ => (),
         }
@@ -138,6 +146,7 @@ pub(super) async fn run(
         "firstTokenMs": output.first_token_ms,
         "totalMs": total_ms,
         "output": output.text,
+        "rawResponse": output.raw_response,
         "error": result.err(),
     }))
 }

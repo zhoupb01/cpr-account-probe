@@ -49,4 +49,5 @@ export interface ProbeReply {
   totalMs: number
   output: string
   error: string | null
+  rawResponse: Record<string, unknown> | null
 }
