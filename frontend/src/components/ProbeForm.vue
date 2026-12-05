@@ -3,7 +3,7 @@ import type { Account, ClientKey } from '@/api'
 import { ZButton, ZCard, ZInputNumber, ZSelect, ZTextarea } from '@codex-proxy/ui'
 import { CircleAlert } from '@lucide/vue'
 import { computed } from 'vue'
-import { MAX_REPEAT, REASONING_EFFORTS } from '@/constants'
+import { MAX_CONCURRENCY, MAX_REPEAT, REASONING_EFFORTS } from '@/constants'
 
 const props = defineProps<{
   keys: ClientKey[]
@@ -28,13 +28,14 @@ const accountIds = defineModel<string[]>('accountIds', { required: true })
 const reasoningEffort = defineModel<string>('reasoningEffort', { required: true })
 const prompt = defineModel<string>('prompt', { required: true })
 const repeat = defineModel<number>('repeat', { required: true })
+const concurrency = defineModel<number>('concurrency', { required: true })
 
 const keyOptions = computed(() => props.keys.map(key => ({
   label: key.name,
   value: key.id,
   disabled: !key.enabled,
 })))
-const effortOptions = REASONING_EFFORTS.map(effort => ({ label: effort || '默认', value: effort }))
+const effortOptions = REASONING_EFFORTS.map(effort => ({ label: effort, value: effort }))
 const modelOptions = computed(() => props.models.map(id => ({ label: id, value: id })))
 const accountOptions = computed(() => props.accounts.map(account => ({
   label: account.name,
@@ -55,7 +56,7 @@ function selectAllAccounts() {
 
 <template>
   <ZCard padding="compact">
-    <div class="grid min-w-0 gap-3 md:grid-cols-[minmax(10rem,1fr)_minmax(11rem,1fr)_8rem_8rem]">
+    <div class="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(10rem,1fr)_minmax(11rem,1fr)_8rem_9rem_9rem]">
       <div class="grid min-w-0 gap-1.5 text-z-xs font-emphasis text-z-text-secondary">
         <span>客户端 Key</span>
         <ZSelect
@@ -96,7 +97,20 @@ function selectAllAccounts() {
           :max="MAX_REPEAT"
           :precision="0"
           :disabled="editingDisabled"
+          class="w-full"
           aria-label="每个账号测几次"
+        />
+      </div>
+      <div class="grid min-w-0 gap-1.5 text-z-xs font-emphasis text-z-text-secondary">
+        <span>同时测几个</span>
+        <ZInputNumber
+          v-model="concurrency"
+          :min="1"
+          :max="MAX_CONCURRENCY"
+          :precision="0"
+          :disabled="editingDisabled"
+          class="w-full"
+          aria-label="同时测几个"
         />
       </div>
     </div>
@@ -148,7 +162,7 @@ function selectAllAccounts() {
         开始测试
       </ZButton>
       <ZButton v-else :loading="stopping" :disabled="stopping" @click="emit('stop')">
-        {{ stopping ? '等当前请求结束' : '停止' }}
+        {{ stopping ? '等进行中的请求结束' : '停止' }}
       </ZButton>
       <p v-if="error" class="m-0 flex items-start gap-2 text-z-sm text-z-error-text" role="alert">
         <CircleAlert class="mt-0.5 size-4 shrink-0" aria-hidden="true" />

@@ -39,7 +39,7 @@ export interface ProbeInput {
   clientKeyId: string
   accountId: string
   model: string
-  reasoningEffort?: string
+  reasoningEffort: string
   prompt: string
 }
 

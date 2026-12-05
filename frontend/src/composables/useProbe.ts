@@ -1,13 +1,14 @@
 import type { Account, ClientKey, ProbeReply } from '@/api'
 import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import { getOptions, listModels, runProbe } from '@/api'
-import { DEFAULT_PROMPT } from '@/constants'
+import { DEFAULT_CONCURRENCY, DEFAULT_PROMPT, DEFAULT_REASONING_EFFORT, PREFERRED_KEY_PATTERN } from '@/constants'
 
 export interface ProbeRow {
   id: string
   accountId: string
   accountName: string
   requestNumber: number
+  started: boolean
   reply: ProbeReply | null
 }
 
@@ -28,9 +29,10 @@ export function useProbe() {
   const clientKeyId = ref('')
   const model = ref('')
   const accountIds = ref<string[]>([])
-  const reasoningEffort = ref('')
+  const reasoningEffort = ref(DEFAULT_REASONING_EFFORT)
   const prompt = ref(DEFAULT_PROMPT)
   const repeat = ref(1)
+  const concurrency = ref(DEFAULT_CONCURRENCY)
 
   const rows = ref<ProbeRow[]>([])
   const running = ref(false)
@@ -45,7 +47,9 @@ export function useProbe() {
     loadError.value = ''
     try {
       const options = await getOptions()
-      keys.value = options.keys
+      keys.value = options.keys.sort((a, b) =>
+        Number(PREFERRED_KEY_PATTERN.test(b.name)) - Number(PREFERRED_KEY_PATTERN.test(a.name)),
+      )
       accounts.value = options.accounts
       if (!keys.value.some(key => key.id === clientKeyId.value && key.enabled))
         clientKeyId.value = keys.value.find(key => key.enabled)?.id ?? ''
@@ -82,7 +86,7 @@ export function useProbe() {
     }
   })
 
-  // 一次请求只测一个账号，按账号和次数依次发出；停止只拦下后续请求
+  // 一次请求只测一个账号，最多 concurrency 个同时在途；停止只拦下还没发出的请求
   async function run() {
     if (!canRun.value || running.value)
       return
@@ -90,9 +94,7 @@ export function useProbe() {
     const input = {
       clientKeyId: clientKeyId.value,
       model: model.value,
-      ...(reasoningEffort.value
-        ? { reasoningEffort: reasoningEffort.value }
-        : {}),
+      reasoningEffort: reasoningEffort.value,
       prompt: prompt.value,
     }
     rows.value = accountIds.value.flatMap(accountId => Array.from({ length: repeat.value }, (_, index) => ({
@@ -100,14 +102,16 @@ export function useProbe() {
       accountId,
       accountName: names.get(accountId) ?? accountId,
       requestNumber: index + 1,
+      started: false,
       reply: null,
     })))
     running.value = true
     stopping.value = false
-    try {
-      for (const row of rows.value) {
-        if (stopping.value)
-          break
+    let nextIndex = 0
+    async function worker() {
+      while (!stopping.value && nextIndex < rows.value.length) {
+        const row = rows.value[nextIndex++]
+        row.started = true
         try {
           row.reply = await runProbe({ ...input, accountId: row.accountId })
         }
@@ -121,6 +125,10 @@ export function useProbe() {
           }
         }
       }
+    }
+    try {
+      const count = Math.min(concurrency.value, rows.value.length)
+      await Promise.all(Array.from({ length: count }, worker))
     }
     finally {
       running.value = false
@@ -147,6 +155,7 @@ export function useProbe() {
     reasoningEffort,
     prompt,
     repeat,
+    concurrency,
     rows,
     running,
     stopping,

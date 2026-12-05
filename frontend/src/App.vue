@@ -35,6 +35,7 @@ const probe = useProbe()
         v-model:reasoning-effort="probe.reasoningEffort.value"
         v-model:prompt="probe.prompt.value"
         v-model:repeat="probe.repeat.value"
+        v-model:concurrency="probe.concurrency.value"
         :keys="probe.keys.value"
         :accounts="probe.accounts.value"
         :models="probe.models.value"

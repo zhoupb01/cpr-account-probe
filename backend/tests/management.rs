@@ -15,7 +15,7 @@ async fn models_are_listed_for_the_selected_key_and_protocol() {
     let (id, params, payload) = peer.callback("host.models.list").await;
     assert_eq!(
         params,
-        json!({"client_key_id":"key-2", "protocol":"openai", "client_version":"cpr-account-probe/0.1.0"})
+        json!({"client_key_id":"key-2", "protocol":"openai", "client_version":concat!("cpr-account-probe/", env!("CARGO_PKG_VERSION"))})
     );
     assert!(payload.is_empty());
     peer.answer(id, json!({"models":["m2","m1"]}), vec![]).await;

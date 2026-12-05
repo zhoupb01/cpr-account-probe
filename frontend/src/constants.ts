@@ -8,13 +8,13 @@ export const DEFAULT_PROMPT = `不使用任何外部工具回答以下问题：
 
 export const MAX_REPEAT = 10
 
-// 空值表示不传，用模型自己的默认档位；模型不支持的档位由上游报错
-export const REASONING_EFFORTS = [
-  '',
-  'none',
-  'minimal',
-  'low',
-  'medium',
-  'high',
-  'xhigh',
-]
+// 宿主管理桥同时最多 8 个在途请求，留出余量给读取列表等请求
+export const MAX_CONCURRENCY = 6
+export const DEFAULT_CONCURRENCY = 3
+
+// 模型不支持的档位由上游报错
+export const REASONING_EFFORTS = ['low', 'high', 'xhigh', 'max']
+export const DEFAULT_REASONING_EFFORT = 'high'
+
+// 名字含这些字样的 Key 排在前面，默认选中第一个可用的
+export const PREFERRED_KEY_PATTERN = /测试|test/i

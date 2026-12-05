@@ -52,15 +52,16 @@ const request: PluginHost['request'] = async (input) => {
   if (input.method === 'GET' && input.path === 'api/options') {
     return json({
       keys: [
-        { id: 'key-probe', name: '测试专用', enabled: true },
+        { id: 'key-main', name: '主力 Key', enabled: true },
         { id: 'key-off', name: '已停用 Key', enabled: false },
+        { id: 'key-probe', name: 'Test 专用', enabled: true },
       ],
       accounts,
     })
   }
   if (input.method === 'POST' && input.path === 'api/models') {
     return json({
-      models: ['gpt-6.1-sol', 'gpt-6.1-sol-mini'],
+      models: ['gpt-6.2-sol', 'gpt-6.1-sol', 'gpt-6.1-sol-mini'],
     })
   }
   if (input.method === 'POST' && input.path === 'api/probe') {

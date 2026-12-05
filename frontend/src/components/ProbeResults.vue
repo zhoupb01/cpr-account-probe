@@ -47,9 +47,6 @@ const columns: TableColumn<ProbeRow>[] = [
 
 const expanded = ref(new Set<string>())
 const expandedRowKeys = computed(() => [...expanded.value])
-const currentId = computed(() => props.running
-  ? props.rows.find(row => !row.reply)?.id
-  : undefined)
 
 function toggle(id: string) {
   const next = new Set(expanded.value)
@@ -70,7 +67,7 @@ function status(row: ProbeRow): { label: string, type: 'default' | 'primary' | '
       ? { label: '成功', type: 'success' }
       : { label: '失败', type: 'danger' }
   }
-  if (row.id === currentId.value)
+  if (row.started)
     return { label: '测试中', type: 'primary' }
   return {
     label: props.running ? '等待' : '未测',
