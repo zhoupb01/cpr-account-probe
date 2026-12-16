@@ -18,22 +18,32 @@ impl Peer {
         let mut peer = Self::cold().await;
         peer.api("GET", "api/health", None).await;
         peer.load_state(Value::Null).await;
-        assert_eq!(peer.api_result().await, (200, json!({"accounts":[]})));
+        assert_eq!(
+            peer.api_result().await,
+            (200, json!({"accounts":[],"lastUsedMs":{}}))
+        );
         peer
     }
 
-    pub async fn load_state(&mut self, record: Value) {
+    // 首次读取两本账，最后使用时间从空的开始
+    pub async fn load_state(&mut self, markers: Value) {
+        self.load_from("marker_health", markers).await;
+        self.load_from("last_used", Value::Null).await;
+    }
+
+    pub async fn load_from(&mut self, namespace: &str, record: Value) {
         let (id, params, _) = self.callback("host.state.get").await;
-        assert_eq!(
-            params,
-            json!({"namespace":"marker_health","key":"accounts"})
-        );
+        assert_eq!(params, json!({"namespace":namespace,"key":"accounts"}));
         self.answer(id, json!({"record":record}), vec![]).await;
     }
 
     pub async fn save_state(&mut self, expected: Value, version: u64) -> Value {
+        self.save_to("marker_health", expected, version).await
+    }
+
+    pub async fn save_to(&mut self, namespace: &str, expected: Value, version: u64) -> Value {
         let (id, params, _) = self.callback("host.state.put").await;
-        assert_eq!(params["namespace"], "marker_health");
+        assert_eq!(params["namespace"], namespace);
         assert_eq!(params["key"], "accounts");
         assert_eq!(params["expected_version"], expected);
         self.answer(id, json!({"version":version}), vec![]).await;

@@ -93,6 +93,13 @@ async fn events(peer: &mut Peer, id: u64, data: Vec<Value>) {
     .await;
 }
 
+// 请求发到上游后，返回结果前会先存最后使用时间
+async fn used_result(peer: &mut Peer) -> (u64, Value) {
+    let saved = peer.save_to("last_used", Value::Null, 1).await;
+    assert_eq!(saved["value"], json!({"acct8":1797343643287_u64}));
+    peer.api_result().await
+}
+
 async fn close_stream(peer: &mut Peer) {
     let (id, params, _) = peer.callback("host.model.stream_close").await;
     assert_eq!(params, json!({"stream":"s8"}));
@@ -112,7 +119,7 @@ async fn event_failures_keep_the_provider_message() {
         events(&mut peer, id, vec![data.clone()]).await;
         close_stream(&mut peer).await;
         assert_eq!(
-            peer.api_result().await,
+            used_result(&mut peer).await,
             (
                 200,
                 json!({"accountId":"acct8","marker":null,"output":"","firstTokenMs":null,"totalMs":0,"error":"provider unavailable","rawResponse":data})
@@ -150,7 +157,7 @@ async fn read_fault_keeps_the_partial_answer() {
     peer.reject(id, "upstream disconnected").await;
     close_stream(&mut peer).await;
     assert_eq!(
-        peer.api_result().await,
+        used_result(&mut peer).await,
         (
             200,
             json!({"accountId":"acct8","marker":null,"output":"half","firstTokenMs":0,"totalMs":0,"error":"upstream disconnected","rawResponse":null})
@@ -176,7 +183,7 @@ async fn deadline_covers_execute_and_closes_pending_read_with_partial_output() {
     advance(Duration::from_secs(140)).await;
     close_stream(&mut peer).await;
     assert_eq!(
-        peer.api_result().await,
+        used_result(&mut peer).await,
         (
             200,
             json!({"accountId":"acct8","marker":null,"output":"半","firstTokenMs":30000,"totalMs":170000,"error":"超过 170 秒没有结束","rawResponse":null})
@@ -237,7 +244,7 @@ async fn terminal_events_return_the_full_json_alongside_the_measured_answer() {
         events(&mut peer, id, vec![terminal.clone()]).await;
         eof(&mut peer).await;
         assert_eq!(
-            peer.api_result().await,
+            used_result(&mut peer).await,
             (
                 200,
                 json!({
@@ -285,10 +292,35 @@ async fn pinned_request_measures_only_nonempty_text_and_keeps_delta_order() {
     .await;
     eof(&mut peer).await;
     assert_eq!(
-        peer.api_result().await,
+        used_result(&mut peer).await,
         (
             200,
             json!({"accountId":"acct8","marker":null,"output":" 一\n二","firstTokenMs":20,"totalMs":43,"error":null,"rawResponse":null})
         )
     );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_read_fault_counts_as_used_only_after_the_request_was_sent() {
+    use gateway_plugin_sdk::{ErrorCode, Frame, Message, PluginFault, SendState};
+    for (send_state, used) in [
+        (SendState::NotSent, json!({})),
+        (SendState::Sent, json!({"acct8":1797343643287_u64})),
+    ] {
+        let mut peer = Peer::start().await;
+        open_stream(&mut peer).await;
+        let id = next_read(&mut peer).await;
+        let mut error = PluginFault::new(ErrorCode::Upstream, "busy");
+        error.send_state = send_state;
+        peer.send(Frame::control(Message::Error { id, error }))
+            .await;
+        close_stream(&mut peer).await;
+        if send_state == SendState::Sent {
+            used_result(&mut peer).await;
+        } else {
+            peer.api_result().await;
+        }
+        peer.api("GET", "api/health", None).await;
+        assert_eq!(peer.api_result().await.1["lastUsedMs"], used);
+    }
 }

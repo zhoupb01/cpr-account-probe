@@ -3,9 +3,12 @@ use crate::{
     marker::{HTTP, METADATA, PROVIDER, header_marker, watched, websocket_marker},
 };
 use gateway_plugin_sdk::{
-    PluginFault,
-    call::{middleware::MiddlewareMount, observation::Event},
-    client::{Empty, MiddlewareResponse, RequestCall, TypedCall, TypedReply},
+    PluginFault, SendState,
+    call::{
+        middleware::MiddlewareMount,
+        observation::{Event, RequestCompleted, WebSocketResponse},
+    },
+    client::{Empty, HostClient, MiddlewareResponse, RequestCall, TypedCall, TypedReply},
 };
 use std::{
     collections::VecDeque,
@@ -102,12 +105,32 @@ impl Listener {
         self: Arc<Self>,
         call: TypedCall<Event>,
     ) -> Result<TypedReply<Empty>, PluginFault> {
-        let done = Ok(TypedReply::new(Empty {}));
-        let Event::WebSocketResponse(event) = call.request else {
-            return done;
+        match call.request {
+            Event::RequestCompleted(event) => self.completed(&call.host, *event).await,
+            Event::WebSocketResponse(event) => {
+                self.websocket(&call.host, *event, &call.payload).await;
+            }
+        }
+        Ok(TypedReply::new(Empty {}))
+    }
+
+    async fn completed(&self, host: &HostClient, event: RequestCompleted) {
+        if event.provider.as_deref() != Some(PROVIDER)
+            || event.terminal.send_state == SendState::NotSent
+        {
+            return;
+        }
+        let Some(id) = event.account_id else {
+            return;
         };
+        self.health.load(host).await;
+        self.health.used(&id, event.completed_at_ms);
+        self.health.save(host).await;
+    }
+
+    async fn websocket(&self, host: &HostClient, event: WebSocketResponse, payload: &[u8]) {
         if event.event_type.as_deref() != Some(METADATA) || event.provider != PROVIDER {
-            return done;
+            return;
         }
         // 同一轮可能有多条 metadata，不能在第一次命中后删除
         let model = self
@@ -118,14 +141,13 @@ impl Listener {
             .rev()
             .find(|a| a.index == event.attempt_index && a.request == event.request_id)
             .and_then(|a| a.model);
-        self.health.load(&call.host).await;
+        self.health.load(host).await;
         if let Some(model) = model
             && let Some(id) = event.account_id
-            && let Ok(data) = serde_json::from_slice(&call.payload)
+            && let Ok(data) = serde_json::from_slice(payload)
         {
             self.health.record(&id, model, websocket_marker(&data));
         }
-        self.health.save(&call.host).await;
-        done
+        self.health.save(host).await;
     }
 }

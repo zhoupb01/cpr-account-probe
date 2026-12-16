@@ -54,6 +54,12 @@ export interface AccountHealth {
   lastCheckedMs: number
 }
 
+export interface HealthReport {
+  accounts: AccountHealth[]
+  // 账号 ID 到最后使用时间，包含所有模型
+  lastUsedMs: Record<string, number>
+}
+
 export interface ProbeReply {
   accountId: string
   firstTokenMs: number | null
@@ -61,5 +67,6 @@ export interface ProbeReply {
   output: string
   error: string | null
   rawResponse: Record<string, unknown> | null
-  marker: 'present' | 'missing' | null
+  // hidden 表示请求走了 HTTP，插件拿不到响应头
+  marker: 'present' | 'missing' | 'hidden' | null
 }

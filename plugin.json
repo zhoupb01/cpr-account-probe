@@ -3,7 +3,7 @@
   "name": "account-probe",
   "displayName": "账号测试",
   "publisher": "zhoupb",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "description": "给指定账号发一道题，看回答和耗时",
   "license": "MIT",
   "author": "zhoupb",
@@ -44,6 +44,17 @@
           },
           "additionalProperties": false
         }
+      },
+      "maximumRecords": 1,
+      "maximumBytes": 262144,
+      "maximumValueBytes": 262144
+    },
+    {
+      "namespace": "last_used",
+      "schemaVersion": 1,
+      "schema": {
+        "type": "object",
+        "additionalProperties": { "type": "integer" }
       },
       "maximumRecords": 1,
       "maximumBytes": 262144,

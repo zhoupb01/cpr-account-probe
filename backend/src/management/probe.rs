@@ -6,6 +6,7 @@ use crate::{
     marker::{ProbeMarker, event_type},
 };
 use gateway_plugin_sdk::{
+    PluginFault, SendState,
     call::{
         host::{ModelExecuteRequest, ModelOperation},
         model::{ExecutionEvent, WirePayload},
@@ -29,6 +30,7 @@ pub(super) struct ProbeRequest {
 
 #[derive(Default)]
 struct Output {
+    sent: bool,
     marker: ProbeMarker,
     text: String,
     first_token_ms: Option<u128>,
@@ -36,7 +38,13 @@ struct Output {
 }
 
 impl Output {
+    fn fault(&mut self, fault: PluginFault) -> String {
+        self.sent |= fault.send_state != SendState::NotSent;
+        fault.message
+    }
+
     fn record(&mut self, event: ExecutionEvent, start: Instant) -> Result<(), String> {
+        self.sent = true;
         self.marker.observe(&event);
         let Some(wire) = event.wire else {
             return Ok(());
@@ -124,12 +132,12 @@ pub(super) async fn run(
     let reading = async {
         let opened = host_calls::execute(host, execute, body)
             .await
-            .map_err(|e| e.message)?;
+            .map_err(|fault| output.fault(fault))?;
         let handle = stream.insert(opened.stream);
         loop {
             let (batch, end) = host_calls::read(host, handle)
                 .await
-                .map_err(|e| e.message)?;
+                .map_err(|fault| output.fault(fault))?;
             for event in batch.events {
                 output.record(event, start)?;
             }
@@ -150,10 +158,17 @@ pub(super) async fn run(
         // 为管理页留出回包时间，父调用结束时宿主也会回收句柄
         let _ = timeout(Duration::from_secs(1), host_calls::close(host, handle)).await;
     }
-    let marker = output.marker.result().map(|(model, marker)| {
-        health.record(&account_id, model, marker);
-        marker
-    });
+    if output.sent {
+        health.used_now(&account_id);
+    }
+    let marker = match output.marker.result() {
+        Some((model, Some(marker))) => {
+            health.record(&account_id, model, marker);
+            json!(marker)
+        }
+        Some((_, None)) => json!("hidden"),
+        None => Value::Null,
+    };
     Ok(json!({
         "marker": marker,
         "accountId": account_id,

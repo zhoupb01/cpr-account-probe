@@ -41,7 +41,7 @@ pub(crate) async fn handle(
         Ok(body) => (200, body),
         Err((status, message)) => (status, json!({"error":message})),
     };
-    // HTTP 记录不经过 observer，靠页面定时刷新存下来
+    // 测试请求不经过本插件的 observer，在这里存下来
     health.save(&host).await;
     Ok(TypedReply::new(ManagementResponse {
         status,

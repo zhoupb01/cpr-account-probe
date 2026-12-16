@@ -52,6 +52,9 @@ const accounts = [
 
 const minute = 60_000
 
+// acc-6 模拟走了 HTTP 的测试
+const markers: Record<string, string> = { 'acc-2': 'missing', 'acc-6': 'hidden' }
+
 function health(accountId: string, status: string, presentAgo: number, missingAgo: number | null, sinceAgo: number | null) {
   const now = Date.now()
   return {
@@ -70,6 +73,13 @@ function health(accountId: string, status: string, presentAgo: number, missingAg
     lastModel: 'gpt-6.3-astra',
     lastCheckedMs: now,
   }
+}
+
+const lastUsedMs: Record<string, number> = {
+  'acc-1': Date.now() - minute,
+  'acc-2': Date.now() - minute,
+  'acc-4': Date.now() - 25 * 60 * minute,
+  'acc-5': Date.now() - minute,
 }
 
 function json(value: unknown, status = 200) {
@@ -103,6 +113,7 @@ const request: PluginHost['request'] = async (input) => {
         health('acc-4', 'missing', 26 * 60 * minute, 25 * 60 * minute, 27 * 60 * minute),
         health('acc-5', 'mixed', minute, 5 * minute, 12 * minute),
       ],
+      lastUsedMs,
     })
   }
   if (input.method === 'POST' && input.path === 'api/models') {
@@ -131,6 +142,7 @@ const request: PluginHost['request'] = async (input) => {
         marker: null,
       })
     }
+    lastUsedMs[body.accountId!] = Date.now()
     const usage = body.accountId === 'acc-1'
       ? {
           input_tokens: 202,
@@ -154,9 +166,7 @@ const request: PluginHost['request'] = async (input) => {
         type: 'response.completed',
         response: { model: body.model, service_tier: 'default', usage },
       },
-      marker: body.accountId === 'acc-2'
-        ? 'missing'
-        : 'present',
+      marker: markers[body.accountId!] ?? 'present',
     })
   }
   return json({ error: '未找到插件管理接口' }, 404)

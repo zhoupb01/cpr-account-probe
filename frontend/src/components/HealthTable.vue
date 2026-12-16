@@ -29,8 +29,14 @@ const columns: TableColumn<HealthRow>[] = [
     size: 'sm',
   },
   {
+    key: 'lastUsed',
+    label: '最后使用时间',
+    kind: 'text',
+    size: 'sm',
+  },
+  {
     key: 'lastPresent',
-    label: '最后看到',
+    label: '最后看到标记',
     kind: 'text',
     size: 'sm',
   },
@@ -42,7 +48,7 @@ const columns: TableColumn<HealthRow>[] = [
   },
 ]
 
-const noData = computed(() => props.rows.length > 0 && props.rows.every(row => !row.health))
+const noData = computed(() => props.rows.length > 0 && props.rows.every(row => !row.health && row.lastUsedMs === null))
 
 function status(row: HealthRow): { label: string, type: 'default' | 'success' | 'warning' | 'danger' } {
   switch (row.health?.status) {
@@ -53,7 +59,12 @@ function status(row: HealthRow): { label: string, type: 'default' | 'success' | 
     case 'missing':
       return { label: '没了', type: 'danger' }
     default:
-      return { label: '还没看到请求', type: 'default' }
+      return {
+        label: row.lastUsedMs === null
+          ? '还没看到请求'
+          : '还不知道',
+        type: 'default',
+      }
   }
 }
 
@@ -90,7 +101,7 @@ function missingSince(row: HealthRow) {
       {{ error }}
     </p>
     <p v-else-if="noData" class="m-0 mb-3 text-z-sm text-z-text-secondary">
-      还没收到数据。如果一直这样，检查插件设置里的「请求开始」「每次尝试」「上游 WebSocket 事件」有没有都打开。
+      还没收到数据。如果一直这样，检查插件设置里的「请求开始」「每次尝试」「上游 WebSocket 事件」「请求完成与用量」有没有都打开。
     </p>
     <ZTable :columns="columns" :data="rows" row-key="id">
       <template #account="{ row }">
@@ -103,6 +114,9 @@ function missingSince(row: HealthRow) {
         <ZTag :type="status(row).type" size="small">
           {{ status(row).label }}
         </ZTag>
+      </template>
+      <template #lastUsed="{ row }">
+        {{ clock(row.lastUsedMs) }}
       </template>
       <template #lastPresent="{ row }">
         {{ clock(row.health?.lastPresentMs) }}

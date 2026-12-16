@@ -1,6 +1,7 @@
 //! 模型和标记可能分属不同事件，收齐后每次测试只记一次
+//! 宿主不把 HTTP 响应头交给发起请求的插件，走 HTTP 的测试看不到标记
 
-use super::{HTTP, METADATA, Marker, header_marker, watched, websocket_marker};
+use super::{METADATA, Marker, watched, websocket_marker};
 use gateway_plugin_sdk::call::model::{CanonicalEvent, ExecutionEvent, WirePayload};
 use serde_json::Value;
 
@@ -12,7 +13,7 @@ pub(crate) fn event_type<'a>(name: Option<&'a str>, data: &'a Value) -> Option<&
 pub(crate) struct ProbeMarker {
     model: Option<String>,
     response_model: Option<String>,
-    http: Option<Marker>,
+    http: bool,
     websocket: Option<Marker>,
 }
 
@@ -29,24 +30,18 @@ impl ProbeMarker {
                 self.model = Some(model.clone());
             }
         }
-        if let Some(response) = event
-            .host
-            .as_ref()
-            .and_then(|facts| facts.observation.as_ref())
-            && response.transport == HTTP
-            && response.status_code == Some(200)
-        {
-            self.http = Some(header_marker(&response.client_headers));
-        }
-        if let Some(wire) = &event.wire
-            && let WirePayload::WebSocket {
+        match event.wire.as_ref().map(|wire| &wire.payload) {
+            Some(WirePayload::WebSocket {
                 data: None,
                 message,
                 event,
-            } = &wire.payload
-            && let Ok(data) = serde_json::from_slice::<Value>(message)
-        {
-            self.wire(event_type(event.as_deref(), &data), &data);
+            }) => {
+                if let Ok(data) = serde_json::from_slice::<Value>(message) {
+                    self.wire(event_type(event.as_deref(), &data), &data);
+                }
+            }
+            Some(WirePayload::Json { .. }) => self.http = true,
+            _ => (),
         }
     }
 
@@ -62,8 +57,9 @@ impl ProbeMarker {
         }
     }
 
-    pub(crate) fn result(self) -> Option<(&'static str, Marker)> {
-        let model = self.model.or(self.response_model);
-        Some((watched(model.as_deref())?, self.http.or(self.websocket)?))
+    // 内层为空表示走了 HTTP，看不到标记
+    pub(crate) fn result(self) -> Option<(&'static str, Option<Marker>)> {
+        let model = watched(self.model.or(self.response_model).as_deref())?;
+        (self.http || self.websocket.is_some()).then_some((model, self.websocket))
     }
 }

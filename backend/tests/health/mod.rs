@@ -95,7 +95,7 @@ async fn http_joins_request_headers_with_the_attempt_account_and_passes_the_resp
             json!({"accounts":[{
                 "accountId":"acct_x","status":"ok","missStreak":0,"lastPresentMs":1797343643287_u64,
                 "lastMissingMs":null,"missingSinceMs":null,"lastModel":ASTRA,"lastCheckedMs":1797343643287_u64
-            }]})
+            }],"lastUsedMs":{}})
         )
     );
     let next = begin_request(&mut peer).await;
@@ -127,7 +127,10 @@ async fn http_ignores_failures_websocket_other_providers_and_a_last_attempt_on_a
         pass_through(&mut peer, next, Value::Null, status, json!([])).await;
     }
     peer.api("GET", "api/health", None).await;
-    assert_eq!(peer.api_result().await.1, json!({"accounts":[]}));
+    assert_eq!(
+        peer.api_result().await.1,
+        json!({"accounts":[],"lastUsedMs":{}})
+    );
 }
 
 async fn observe(peer: &mut Peer, index: u32, event: &str, payload: Vec<u8>) {
@@ -168,7 +171,10 @@ async fn websocket_uses_each_metadata_message_and_the_actual_attempt_model_only(
     .await;
     peer.result().await;
     peer.api("GET", "api/health", None).await;
-    assert_eq!(peer.api_result().await.1, json!({"accounts":[]}));
+    assert_eq!(
+        peer.api_result().await.1,
+        json!({"accounts":[],"lastUsedMs":{}})
+    );
 
     websocket(&mut peer, 1, json!({})).await;
     peer.save_state(Value::Null, 1).await;
@@ -208,7 +214,7 @@ async fn restart_restores_saved_accounts_and_preserves_earlier_in_memory_http_re
             "accountId":"acct_x","status":"mixed","missStreak":1,"lastPresentMs":null,
             "lastMissingMs":1797343643287_u64,"missingSinceMs":1797343643287_u64,
             "lastModel":ASTRA,"lastCheckedMs":1797343643287_u64
-        }]})
+        }],"lastUsedMs":{}})
     );
 
     let mut early = Peer::cold().await;
@@ -263,8 +269,8 @@ async fn failed_saves_keep_dirty_accounts_and_refresh_a_conflicting_version_for_
         error: PluginFault::new(ErrorCode::Conflict, "version"),
     }))
     .await;
-    peer.load_state(json!({"version":7,"schema_version":1,"value":{}}))
-        .await;
+    let record = json!({"version":7,"schema_version":1,"value":{}});
+    peer.load_from("marker_health", record).await;
     peer.result().await;
     websocket(&mut peer, 1, json!({})).await;
     let saved = peer.save_state(json!(7), 8).await;
@@ -310,4 +316,47 @@ async fn only_the_oldest_attempt_is_evicted_when_the_table_fills() {
     peer.result().await;
     peer.api("GET", "api/health", None).await;
     assert_eq!(peer.api_result().await.1["accounts"][0]["missStreak"], 2);
+}
+
+async fn completed(peer: &mut Peer, account: &str, provider: &str, send_state: &str, at: u64) {
+    let params = json!({
+        "event":"request_completed","data":{
+            "event_id":"e","request_id":"request","config_revision":1,"operation":"generate",
+            "account_id":account,"provider":provider,"upstream_model":"gpt-6.1-sol","completed_at_ms":at,
+            "terminal":{"outcome":"failed","send_state":send_state,"attempt_count":1},"usage":{}
+        }
+    });
+    peer.start_call("observer.observe", Stage::Observation, params, vec![])
+        .await;
+}
+
+#[tokio::test]
+async fn any_sent_openai_request_updates_last_used_and_survives_a_restart() {
+    let mut peer = Peer::start().await;
+    completed(&mut peer, "acct_x", "openai", "not_sent", 50).await;
+    peer.result().await;
+    completed(&mut peer, "acct_x", "xai", "sent", 60).await;
+    peer.result().await;
+    completed(&mut peer, "acct_x", "openai", "sent", 80).await;
+    let saved = peer.save_to("last_used", Value::Null, 1).await;
+    peer.result().await;
+    assert_eq!(saved["value"], json!({"acct_x":80}));
+    for (account, at) in [("acct_x", 70), ("acct_y", 90)] {
+        completed(&mut peer, account, "openai", "ambiguous", at).await;
+        peer.result().await;
+    }
+    peer.api("GET", "api/health", None).await;
+    assert_eq!(
+        peer.api_result().await.1,
+        json!({"accounts":[],"lastUsedMs":{"acct_x":80,"acct_y":90}})
+    );
+
+    let mut restarted = Peer::cold().await;
+    restarted.api("GET", "api/health", None).await;
+    restarted.load_from("marker_health", Value::Null).await;
+    restarted.load_from("last_used", saved).await;
+    assert_eq!(
+        restarted.api_result().await.1["lastUsedMs"],
+        json!({"acct_x":80})
+    );
 }

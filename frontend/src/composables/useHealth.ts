@@ -1,5 +1,5 @@
 import type { Ref } from 'vue'
-import type { Account, AccountHealth } from '@/api'
+import type { Account, AccountHealth, HealthReport } from '@/api'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { getHealth } from '@/api'
 import { HEALTH_REFRESH_MS } from '@/constants'
@@ -10,6 +10,7 @@ export interface HealthRow {
   email: string | null
   enabled: boolean
   health: AccountHealth | null
+  lastUsedMs: number | null
 }
 
 // 出问题的排最前，停用的排最后
@@ -24,29 +25,34 @@ function rank(row: HealthRow) {
 }
 
 export function useHealth(accounts: Ref<Account[]>) {
-  const records = shallowRef<AccountHealth[]>([])
+  const report = shallowRef<HealthReport>({ accounts: [], lastUsedMs: {} })
   const loading = ref(false)
   const error = ref('')
   let timer: number | undefined
 
   const rows = computed<HealthRow[]>(() => {
-    const byId = new Map(records.value.map(record => [record.accountId, record]))
+    const byId = new Map(report.value.accounts.map(record => [record.accountId, record]))
     return accounts.value
       .filter(account => account.provider === 'openai' && (account.enabled || byId.has(account.id)))
-      .map(account => ({
-        id: account.id,
-        name: account.name,
-        email: account.email,
-        enabled: account.enabled,
-        health: byId.get(account.id) ?? null,
-      }))
+      .map((account) => {
+        const health = byId.get(account.id) ?? null
+        return {
+          id: account.id,
+          name: account.name,
+          email: account.email,
+          enabled: account.enabled,
+          health,
+          // 查过标记也说明用过，没收到完成事件时用它
+          lastUsedMs: report.value.lastUsedMs[account.id] ?? health?.lastCheckedMs ?? null,
+        }
+      })
       .sort((a, b) => rank(a) - rank(b))
   })
 
   async function refresh() {
     loading.value = true
     try {
-      records.value = await getHealth()
+      report.value = await getHealth()
       error.value = ''
     }
     catch (cause) {

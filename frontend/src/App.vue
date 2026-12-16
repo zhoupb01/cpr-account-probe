@@ -2,6 +2,7 @@
 import { ZConfigProvider } from '@codex-proxy/ui'
 import { zhHans } from '@codex-proxy/ui/locale'
 import { FlaskConical } from '@lucide/vue'
+import { watch } from 'vue'
 import HealthTable from './components/HealthTable.vue'
 import ProbeForm from './components/ProbeForm.vue'
 import ProbeResults from './components/ProbeResults.vue'
@@ -14,6 +15,11 @@ defineProps<{
 
 const probe = useProbe()
 const health = useHealth(probe.accounts)
+
+watch(probe.running, (running) => {
+  if (!running)
+    void health.refresh()
+})
 </script>
 
 <template>

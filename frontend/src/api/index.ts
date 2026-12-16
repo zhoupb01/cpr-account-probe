@@ -1,5 +1,5 @@
 // @env browser
-import type { AccountHealth, PluginHost, ProbeInput, ProbeOptions, ProbeReply } from './types'
+import type { HealthReport, PluginHost, ProbeInput, ProbeOptions, ProbeReply } from './types'
 
 export type * from './types'
 
@@ -37,9 +37,8 @@ export async function listModels(clientKeyId: string): Promise<string[]> {
   return reply.models
 }
 
-export async function getHealth(): Promise<AccountHealth[]> {
-  const reply = await request<{ accounts: AccountHealth[] }>('GET', 'api/health')
-  return reply.accounts
+export function getHealth(): Promise<HealthReport> {
+  return request('GET', 'api/health')
 }
 
 export function runProbe(input: ProbeInput): Promise<ProbeReply> {

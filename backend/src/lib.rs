@@ -5,6 +5,7 @@ mod host_calls;
 mod listener;
 mod management;
 mod marker;
+mod store;
 
 use gateway_plugin_sdk::{
     Manifest, ManifestError,
