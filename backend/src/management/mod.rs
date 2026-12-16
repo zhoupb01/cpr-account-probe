@@ -5,7 +5,7 @@ mod probe;
 mod registration;
 pub(crate) use registration::registration;
 
-use crate::host_calls;
+use crate::{health::Health, host_calls};
 use gateway_plugin_sdk::{
     PluginFault,
     call::management::{ManagementRequest, ManagementResponse},
@@ -18,6 +18,7 @@ const JSON: &str = "application/json";
 type ApiError = (u16, String);
 const MODELS: (&str, &str) = ("POST", "api/models");
 const OPTIONS: (&str, &str) = ("GET", "api/options");
+const HEALTH: (&str, &str) = ("GET", "api/health");
 const PROBE: (&str, &str) = ("POST", "api/probe");
 
 fn catalog_error(fault: PluginFault) -> ApiError {
@@ -31,12 +32,17 @@ struct ModelsRequest {
 }
 
 pub(crate) async fn handle(
+    health: &Health,
     call: TypedCall<ManagementRequest>,
 ) -> Result<TypedReply<ManagementResponse>, PluginFault> {
-    let (status, body) = match route(call).await {
+    health.load(&call.host).await;
+    let host = call.host.clone();
+    let (status, body) = match route(health, call).await {
         Ok(body) => (200, body),
         Err((status, message)) => (status, json!({"error":message})),
     };
+    // HTTP 记录不经过 observer，靠页面定时刷新存下来
+    health.save(&host).await;
     Ok(TypedReply::new(ManagementResponse {
         status,
         content_type: JSON.into(),
@@ -45,9 +51,10 @@ pub(crate) async fn handle(
     .with_payload(body.to_string().into_bytes()))
 }
 
-async fn route(call: TypedCall<ManagementRequest>) -> Result<Value, ApiError> {
+async fn route(health: &Health, call: TypedCall<ManagementRequest>) -> Result<Value, ApiError> {
     match (call.request.method.as_str(), call.request.path.as_str()) {
-        PROBE => probe::run(&call.host, decode(&call)?).await,
+        PROBE => probe::run(&call.host, health, decode(&call)?).await,
+        HEALTH => Ok(health.report()),
         OPTIONS => {
             if !call.payload.is_empty() {
                 return Err((400, "此接口不接受请求正文".into()));

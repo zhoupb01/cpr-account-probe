@@ -1,6 +1,10 @@
 //! 对固定账号执行一次模型请求并测量文本返回时间
 
-use crate::host_calls;
+use crate::{
+    health::Health,
+    host_calls,
+    marker::{ProbeMarker, event_type},
+};
 use gateway_plugin_sdk::{
     call::{
         host::{ModelExecuteRequest, ModelOperation},
@@ -25,6 +29,7 @@ pub(super) struct ProbeRequest {
 
 #[derive(Default)]
 struct Output {
+    marker: ProbeMarker,
     text: String,
     first_token_ms: Option<u128>,
     raw_response: Option<Value>,
@@ -32,6 +37,7 @@ struct Output {
 
 impl Output {
     fn record(&mut self, event: ExecutionEvent, start: Instant) -> Result<(), String> {
+        self.marker.observe(&event);
         let Some(wire) = event.wire else {
             return Ok(());
         };
@@ -44,7 +50,9 @@ impl Output {
             } => (event, data),
             _ => return Ok(()),
         };
-        match data["type"].as_str().or(name.as_deref()) {
+        let name = event_type(name.as_deref(), &data);
+        self.marker.wire(name, &data);
+        match name {
             Some("response.output_text.delta") => {
                 if let Some(delta) = data["delta"].as_str().filter(|s| !s.is_empty()) {
                     self.first_token_ms
@@ -80,6 +88,7 @@ impl Output {
 
 pub(super) async fn run(
     host: &HostClient,
+    health: &Health,
     request: ProbeRequest,
 ) -> Result<Value, super::ApiError> {
     let ProbeRequest {
@@ -141,7 +150,12 @@ pub(super) async fn run(
         // 为管理页留出回包时间，父调用结束时宿主也会回收句柄
         let _ = timeout(Duration::from_secs(1), host_calls::close(host, handle)).await;
     }
+    let marker = output.marker.result().map(|(model, marker)| {
+        health.record(&account_id, model, marker);
+        marker
+    });
     Ok(json!({
+        "marker": marker,
         "accountId": account_id,
         "firstTokenMs": output.first_token_ms,
         "totalMs": total_ms,

@@ -164,6 +164,7 @@ export function useProbe() {
             output: '',
             error: errorText(error),
             rawResponse: null,
+            marker: null,
           }
         }
       }

@@ -34,7 +34,43 @@ const accounts = [
     provider: 'openai',
     enabled: false,
   },
+  {
+    id: 'acc-5',
+    name: 'openai-pro-05',
+    email: 'pro05@example.com',
+    provider: 'openai',
+    enabled: true,
+  },
+  {
+    id: 'acc-6',
+    name: 'openai-new-06',
+    email: 'new06@example.com',
+    provider: 'openai',
+    enabled: true,
+  },
 ]
+
+const minute = 60_000
+
+function health(accountId: string, status: string, presentAgo: number, missingAgo: number | null, sinceAgo: number | null) {
+  const now = Date.now()
+  return {
+    accountId,
+    status,
+    missStreak: status === 'missing'
+      ? 12
+      : 0,
+    lastPresentMs: now - presentAgo,
+    lastMissingMs: missingAgo === null
+      ? null
+      : now - missingAgo,
+    missingSinceMs: sinceAgo === null
+      ? null
+      : now - sinceAgo,
+    lastModel: 'gpt-6.3-astra',
+    lastCheckedMs: now,
+  }
+}
 
 function json(value: unknown, status = 200) {
   return { status, contentType: 'application/json', body: encoder.encode(JSON.stringify(value)).buffer }
@@ -57,6 +93,16 @@ const request: PluginHost['request'] = async (input) => {
         { id: 'key-probe', name: 'Test 专用', enabled: true },
       ],
       accounts,
+    })
+  }
+  if (input.method === 'GET' && input.path === 'api/health') {
+    return json({
+      accounts: [
+        health('acc-1', 'ok', minute, null, null),
+        health('acc-2', 'missing', 42 * minute, minute, 47 * minute),
+        health('acc-4', 'missing', 26 * 60 * minute, 25 * 60 * minute, 27 * 60 * minute),
+        health('acc-5', 'mixed', minute, 5 * minute, 12 * minute),
+      ],
     })
   }
   if (input.method === 'POST' && input.path === 'api/models') {
@@ -82,6 +128,7 @@ const request: PluginHost['request'] = async (input) => {
         output: '',
         error: error.message,
         rawResponse: { type: 'error', sequence_number: 3, error },
+        marker: null,
       })
     }
     const usage = body.accountId === 'acc-1'
@@ -107,6 +154,9 @@ const request: PluginHost['request'] = async (input) => {
         type: 'response.completed',
         response: { model: body.model, service_tier: 'default', usage },
       },
+      marker: body.accountId === 'acc-2'
+        ? 'missing'
+        : 'present',
     })
   }
   return json({ error: '未找到插件管理接口' }, 404)

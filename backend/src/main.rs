@@ -5,6 +5,7 @@ use gateway_plugin_sdk::{
     CallBudgets, Stage,
     client::{PluginSession, SessionConfig, SessionError},
 };
+use std::time::{SystemTime, UNIX_EPOCH};
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -21,6 +22,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Err(SessionError::Handshake.into());
     }
     session.set_call_budgets(CallBudgets::from([(Stage::Management, 180_000)]))?;
-    session.run(plugin(manifest)?).await?;
+    session.run(plugin(manifest, now_ms)?).await?;
     Ok(())
+}
+
+fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as u64
 }

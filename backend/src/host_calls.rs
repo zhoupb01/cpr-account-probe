@@ -63,7 +63,7 @@ pub(crate) async fn close(host: &HostClient, stream: String) -> Result<(), Plugi
         .map(|_| ())
 }
 
-async fn callback<T: DeserializeOwned>(
+pub(crate) async fn callback<T: DeserializeOwned>(
     host: &HostClient,
     method: &str,
     params: impl Serialize,

@@ -27,6 +27,12 @@ const columns: TableColumn<ProbeRow>[] = [
     size: 'xs',
   },
   {
+    key: 'marker',
+    label: '标记',
+    kind: 'status',
+    size: 'xs',
+  },
+  {
     key: 'firstToken',
     label: '首字',
     kind: 'numeric',
@@ -146,6 +152,11 @@ function status(row: ProbeRow): { label: string, type: 'default' | 'primary' | '
   }
 }
 
+const markerTags = {
+  present: { label: '有', type: 'success' },
+  missing: { label: '没了', type: 'danger' },
+} as const
+
 function preview(row: ProbeRow) {
   const reply = row.reply
   if (!reply)
@@ -178,6 +189,14 @@ function preview(row: ProbeRow) {
         <ZTag :type="status(row).type" size="small">
           {{ status(row).label }}
         </ZTag>
+      </template>
+      <template #marker="{ row }">
+        <ZTag v-if="row.reply?.marker" :type="markerTags[row.reply.marker].type" size="small">
+          {{ markerTags[row.reply.marker].label }}
+        </ZTag>
+        <template v-else>
+          —
+        </template>
       </template>
       <template #firstToken="{ row }">
         {{ seconds(row.reply?.firstTokenMs) }}

@@ -8,7 +8,7 @@ use gateway_plugin_sdk::{
 };
 
 pub(crate) fn registration(manifest: &Manifest) -> ManagementRegistration {
-    let routes = [super::OPTIONS, super::MODELS, super::PROBE]
+    let routes = [super::OPTIONS, super::HEALTH, super::MODELS, super::PROBE]
         .into_iter()
         .map(|(method, path)| ManagementRoute {
             method: method.into(),

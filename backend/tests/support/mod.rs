@@ -15,6 +15,36 @@ pub struct Peer {
 
 impl Peer {
     pub async fn start() -> Self {
+        let mut peer = Self::cold().await;
+        peer.api("GET", "api/health", None).await;
+        peer.load_state(Value::Null).await;
+        assert_eq!(peer.api_result().await, (200, json!({"accounts":[]})));
+        peer
+    }
+
+    pub async fn load_state(&mut self, record: Value) {
+        let (id, params, _) = self.callback("host.state.get").await;
+        assert_eq!(
+            params,
+            json!({"namespace":"marker_health","key":"accounts"})
+        );
+        self.answer(id, json!({"record":record}), vec![]).await;
+    }
+
+    pub async fn save_state(&mut self, expected: Value, version: u64) -> Value {
+        let (id, params, _) = self.callback("host.state.put").await;
+        assert_eq!(params["namespace"], "marker_health");
+        assert_eq!(params["key"], "accounts");
+        assert_eq!(params["expected_version"], expected);
+        self.answer(id, json!({"version":version}), vec![]).await;
+        json!({"version":version,"schema_version":1,"value":params["value"]})
+    }
+
+    pub async fn cold() -> Self {
+        Self::with_clock(|| 1797343643287).await
+    }
+
+    pub async fn with_clock(now: fn() -> u64) -> Self {
         let (socket, transport) = tokio::io::duplex(65_536);
         tokio::spawn(async move {
             let (reader, writer) = tokio::io::split(transport);
@@ -25,7 +55,7 @@ impl Peer {
                 .set_call_budgets(CallBudgets::from([(Stage::Management, 180_000)]))
                 .unwrap();
             session
-                .run(plugin(manifest().unwrap()).unwrap())
+                .run(plugin(manifest().unwrap(), now).unwrap())
                 .await
                 .unwrap();
         });
@@ -50,11 +80,11 @@ impl Peer {
         peer
     }
 
-    async fn send(&mut self, frame: Frame) {
+    pub async fn send(&mut self, frame: Frame) {
         write_frame(&mut self.socket, &frame).await.unwrap();
     }
 
-    async fn receive(&mut self) -> Frame {
+    pub async fn receive(&mut self) -> Frame {
         loop {
             let frame = read_frame(&mut self.socket).await.unwrap();
             match frame.message {
@@ -90,14 +120,16 @@ impl Peer {
                     stage,
                     timeout_ms: if stage == Stage::Management {
                         180_000
+                    } else if stage == Stage::Observation {
+                        2_000
                     } else {
                         5_000
                     },
-                    resource_stream: false,
+                    resource_stream: matches!(stage, Stage::Request | Stage::Attempt),
                     resource_scope_id: "scope".into(),
                     request_id: Some("request".into()),
                     attempt_id: None,
-                    account_id: None,
+                    account_id: params["account_id"].as_str().map(str::to_owned),
                     credential_revision: None,
                 },
                 params,
@@ -105,6 +137,14 @@ impl Peer {
             payload,
         })
         .await;
+        if matches!(stage, Stage::Request | Stage::Attempt) {
+            self.send(Frame::control(Message::Credit {
+                id,
+                bytes: 1024,
+                frames: 2,
+            }))
+            .await;
+        }
     }
 
     pub async fn call(
@@ -172,7 +212,7 @@ impl Peer {
         .await;
     }
 
-    async fn result(&mut self) -> Frame {
+    pub async fn result(&mut self) -> Frame {
         let frame = self.receive().await;
         assert!(
             matches!(frame.message, Message::Result {id, ..} if id == self.id - 1),

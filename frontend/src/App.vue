@@ -2,8 +2,10 @@
 import { ZConfigProvider } from '@codex-proxy/ui'
 import { zhHans } from '@codex-proxy/ui/locale'
 import { FlaskConical } from '@lucide/vue'
+import HealthTable from './components/HealthTable.vue'
 import ProbeForm from './components/ProbeForm.vue'
 import ProbeResults from './components/ProbeResults.vue'
+import { useHealth } from './composables/useHealth'
 import { useProbe } from './composables/useProbe'
 
 defineProps<{
@@ -11,6 +13,7 @@ defineProps<{
 }>()
 
 const probe = useProbe()
+const health = useHealth(probe.accounts)
 </script>
 
 <template>
@@ -28,6 +31,12 @@ const probe = useProbe()
         独立模拟预览，不调用真实账号
       </div>
 
+      <HealthTable
+        :rows="health.rows.value"
+        :loading="health.loading.value"
+        :error="health.error.value"
+        @refresh="health.refresh"
+      />
       <ProbeForm
         v-model:client-key-id="probe.clientKeyId.value"
         v-model:model="probe.model.value"

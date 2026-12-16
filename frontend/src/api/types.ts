@@ -43,6 +43,17 @@ export interface ProbeInput {
   prompt: string
 }
 
+export interface AccountHealth {
+  accountId: string
+  status: 'ok' | 'mixed' | 'missing'
+  missStreak: number
+  lastPresentMs: number | null
+  lastMissingMs: number | null
+  missingSinceMs: number | null
+  lastModel: string
+  lastCheckedMs: number
+}
+
 export interface ProbeReply {
   accountId: string
   firstTokenMs: number | null
@@ -50,4 +61,5 @@ export interface ProbeReply {
   output: string
   error: string | null
   rawResponse: Record<string, unknown> | null
+  marker: 'present' | 'missing' | null
 }

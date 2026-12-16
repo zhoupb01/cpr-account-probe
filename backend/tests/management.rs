@@ -1,5 +1,6 @@
 //! 验证宿主看到的管理接口和页面资源
 
+mod health;
 mod probe;
 mod support;
 
@@ -187,9 +188,10 @@ async fn registration_matches_page_routes_and_manifest_resources() {
         assert!(resources.contains(&path.as_str()));
     }
     let routes = registration["routes"].as_array().unwrap();
-    assert_eq!(routes.len(), 3);
+    assert_eq!(routes.len(), 4);
     for (method, path) in [
         ("GET", "api/options"),
+        ("GET", "api/health"),
         ("POST", "api/models"),
         ("POST", "api/probe"),
     ] {

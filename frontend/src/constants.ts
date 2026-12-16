@@ -12,6 +12,8 @@ export const MAX_REPEAT = 10
 export const MAX_CONCURRENCY = 6
 export const DEFAULT_CONCURRENCY = 3
 
+export const HEALTH_REFRESH_MS = 30_000
+
 // 模型不支持的档位由上游报错
 export const REASONING_EFFORTS = ['low', 'high', 'xhigh', 'max']
 export const DEFAULT_REASONING_EFFORT = 'high'

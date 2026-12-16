@@ -16,7 +16,7 @@ checksum = "776dfebd015e2d8732c684a2c71003674ccb49457b539b9e82151ba38e96dd7c"
 
 [[package]]
 name = "cpr-account-probe"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "gateway-plugin-sdk",
  "serde",
@@ -27,7 +27,7 @@ dependencies = [
 [[package]]
 name = "gateway-plugin-sdk"
 version = "0.1.0"
-source = "git+https://github.com/zyycn/codex-proxy-rs.git?tag=v3.61.0#cad1a9245e0442e01be334aaa808964dee105133"
+source = "git+https://github.com/zyycn/codex-proxy-rs.git?tag=v3.65.0#11fe2359ebc75bc03c1ff7227e5ef9c3146d6a29"
 dependencies = [
  "base64",
  "semver",
