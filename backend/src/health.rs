@@ -22,6 +22,10 @@ impl Health {
         }
     }
 
+    pub(crate) fn now(&self) -> u64 {
+        (self.now)()
+    }
+
     pub(crate) fn record(&self, id: &str, model: &str, marker: Marker) {
         let now = (self.now)();
         self.markers.update(id, |account| {

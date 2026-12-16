@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Account, ClientKey } from '@/api'
-import { ZButton, ZCard, ZInputNumber, ZSelect, ZTextarea } from '@codex-proxy/ui'
+import { ZButton, ZInputNumber, ZSelect, ZTextarea } from '@codex-proxy/ui'
 import { CircleAlert } from '@lucide/vue'
 import { computed } from 'vue'
 import { MAX_CONCURRENCY, MAX_REPEAT, REASONING_EFFORTS } from '@/constants'
@@ -14,6 +14,8 @@ const props = defineProps<{
   running: boolean
   stopping: boolean
   canRun: boolean
+  finished: number
+  total: number
   error: string
 }>()
 
@@ -37,37 +39,48 @@ const keyOptions = computed(() => props.keys.map(key => ({
 })))
 const effortOptions = REASONING_EFFORTS.map(effort => ({ label: effort, value: effort }))
 const modelOptions = computed(() => props.models.map(id => ({ label: id, value: id })))
-const accountOptions = computed(() => props.accounts.map(account => ({
-  label: account.name,
-  value: account.id,
-  description: [
-    account.provider,
-    account.email,
-    account.enabled ? null : '已停用',
-  ].filter(Boolean).join(' · '),
-  disabled: !account.enabled,
-})))
 const editingDisabled = computed(() => props.loading || props.running)
 
-function selectAllAccounts() {
-  accountIds.value = props.accounts.filter(account => account.enabled).map(account => account.id)
+const usableIds = computed(() => props.accounts.filter(account => account.enabled).map(account => account.id))
+const allSelected = computed(() => usableIds.value.length > 0 && accountIds.value.length === usableIds.value.length)
+
+function toggleAll() {
+  accountIds.value = allSelected.value
+    ? []
+    : usableIds.value
 }
 </script>
 
 <template>
-  <ZCard padding="compact">
-    <div class="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(10rem,1fr)_minmax(11rem,1fr)_8rem_9rem_9rem]">
-      <div class="grid min-w-0 gap-1.5 text-z-xs font-emphasis text-z-text-secondary">
-        <span>客户端 Key</span>
-        <ZSelect
-          v-model="clientKeyId"
-          :options="keyOptions"
-          :disabled="editingDisabled || keyOptions.length === 0"
-          placeholder="暂无可用 Key"
-          empty-text="暂无可用 Key"
-          aria-label="客户端 Key"
-        />
+  <div class="grid gap-3">
+    <div class="flex items-center justify-between gap-2">
+      <h2 class="m-0 text-z-lg font-emphasis text-z-text-heading">
+        测试台
+      </h2>
+      <div class="flex items-center gap-2 text-z-sm text-z-text-secondary">
+        已选 {{ accountIds.length }} 个号
+        <ZButton
+          variant="link"
+          size="small"
+          :disabled="editingDisabled || usableIds.length === 0"
+          @click="toggleAll"
+        >
+          {{ allSelected ? '清空' : '全选' }}
+        </ZButton>
       </div>
+    </div>
+    <div class="grid min-w-0 gap-1.5 text-z-xs font-emphasis text-z-text-secondary">
+      <span>客户端 Key</span>
+      <ZSelect
+        v-model="clientKeyId"
+        :options="keyOptions"
+        :disabled="editingDisabled || keyOptions.length === 0"
+        placeholder="暂无可用 Key"
+        empty-text="暂无可用 Key"
+        aria-label="客户端 Key"
+      />
+    </div>
+    <div class="grid grid-cols-[minmax(0,1fr)_7rem] gap-3">
       <div class="grid min-w-0 gap-1.5 text-z-xs font-emphasis text-z-text-secondary">
         <span>模型</span>
         <ZSelect
@@ -89,6 +102,8 @@ function selectAllAccounts() {
           aria-label="思考等级"
         />
       </div>
+    </div>
+    <div class="grid grid-cols-2 gap-3">
       <div class="grid min-w-0 gap-1.5 text-z-xs font-emphasis text-z-text-secondary">
         <span>每个账号测几次</span>
         <ZInputNumber
@@ -114,60 +129,30 @@ function selectAllAccounts() {
         />
       </div>
     </div>
-
-    <div class="mt-3 grid min-w-0 gap-1.5 text-z-xs font-emphasis text-z-text-secondary">
-      <div class="flex items-center justify-between gap-2">
-        <span id="probe-accounts-label">账号</span>
-        <ZButton
-          variant="link"
-          size="small"
-          :disabled="editingDisabled || accounts.length === 0"
-          @click="selectAllAccounts"
-        >
-          全选可用账号
-        </ZButton>
-      </div>
-      <ZSelect
-        v-model="accountIds"
-        :options="accountOptions"
-        :disabled="editingDisabled || accountOptions.length === 0"
-        multiple
-        filterable
-        collapse-tags
-        collapse-tags-tooltip
-        :max-collapse-tags="6"
-        placeholder="选择要测试的账号"
-        empty-text="暂无账号"
-        aria-labelledby="probe-accounts-label"
-      />
-    </div>
-
-    <div class="mt-3 grid min-w-0 gap-1.5 text-z-xs font-emphasis text-z-text-secondary">
+    <div class="grid min-w-0 gap-1.5 text-z-xs font-emphasis text-z-text-secondary">
       <span>题目</span>
       <ZTextarea
         v-model="prompt"
-        :rows="9"
+        :rows="6"
         :disabled="editingDisabled"
         aria-label="题目"
       />
     </div>
-
-    <div class="mt-3 flex flex-wrap items-center gap-3">
-      <ZButton
-        v-if="!running"
-        type="primary"
-        :disabled="loading || !canRun"
-        @click="emit('run')"
-      >
-        开始测试
-      </ZButton>
-      <ZButton v-else :loading="stopping" :disabled="stopping" @click="emit('stop')">
-        {{ stopping ? '等进行中的请求结束' : '停止' }}
-      </ZButton>
-      <p v-if="error" class="m-0 flex items-start gap-2 text-z-sm text-z-error-text" role="alert">
-        <CircleAlert class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-        {{ error }}
-      </p>
-    </div>
-  </ZCard>
+    <ZButton
+      v-if="!running"
+      type="primary"
+      class="w-full"
+      :disabled="loading || !canRun"
+      @click="emit('run')"
+    >
+      {{ accountIds.length ? '开始测试' : '先勾账号' }}
+    </ZButton>
+    <ZButton v-else class="w-full" :loading="stopping" :disabled="stopping" @click="emit('stop')">
+      {{ stopping ? '等进行中的请求结束' : `停止（${finished} / ${total} 测完）` }}
+    </ZButton>
+    <p v-if="error" class="m-0 flex items-start gap-2 text-z-sm text-z-error-text" role="alert">
+      <CircleAlert class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+      {{ error }}
+    </p>
+  </div>
 </template>

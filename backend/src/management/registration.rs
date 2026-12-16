@@ -8,19 +8,25 @@ use gateway_plugin_sdk::{
 };
 
 pub(crate) fn registration(manifest: &Manifest) -> ManagementRegistration {
-    let routes = [super::OPTIONS, super::HEALTH, super::MODELS, super::PROBE]
-        .into_iter()
-        .map(|(method, path)| ManagementRoute {
-            method: method.into(),
-            path: path.into(),
-            request_content_types: if method == "POST" {
-                vec![super::JSON.into()]
-            } else {
-                vec![]
-            },
-            response_content_types: vec![super::JSON.into()],
-        })
-        .collect();
+    let routes = [
+        super::OPTIONS,
+        super::HEALTH,
+        super::CACHE,
+        super::MODELS,
+        super::PROBE,
+    ]
+    .into_iter()
+    .map(|(method, path)| ManagementRoute {
+        method: method.into(),
+        path: path.into(),
+        request_content_types: if method == "POST" {
+            vec![super::JSON.into()]
+        } else {
+            vec![]
+        },
+        response_content_types: vec![super::JSON.into()],
+    })
+    .collect();
     ManagementRegistration {
         routes,
         resources: manifest

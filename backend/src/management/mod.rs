@@ -1,5 +1,6 @@
 //! 解析页面发来的 JSON 并分派管理请求
 
+mod cache;
 mod options;
 mod probe;
 mod registration;
@@ -19,6 +20,7 @@ type ApiError = (u16, String);
 const MODELS: (&str, &str) = ("POST", "api/models");
 const OPTIONS: (&str, &str) = ("GET", "api/options");
 const HEALTH: (&str, &str) = ("GET", "api/health");
+const CACHE: (&str, &str) = ("POST", "api/cache");
 const PROBE: (&str, &str) = ("POST", "api/probe");
 
 fn catalog_error(fault: PluginFault) -> ApiError {
@@ -55,6 +57,7 @@ async fn route(health: &Health, call: TypedCall<ManagementRequest>) -> Result<Va
     match (call.request.method.as_str(), call.request.path.as_str()) {
         PROBE => probe::run(&call.host, health, decode(&call)?).await,
         HEALTH => Ok(health.report()),
+        CACHE => cache::read(&call.host, health.now(), decode(&call)?).await,
         OPTIONS => {
             if !call.payload.is_empty() {
                 return Err((400, "此接口不接受请求正文".into()));

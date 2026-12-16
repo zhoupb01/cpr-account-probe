@@ -3,8 +3,8 @@
   "name": "account-probe",
   "displayName": "账号测试",
   "publisher": "zhoupb",
-  "version": "0.5.0",
-  "description": "给指定账号发一道题，看回答和耗时",
+  "version": "0.6.0",
+  "description": "看每个账号的健康标记和缓存命中率，给指定账号发一道题",
   "license": "MIT",
   "author": "zhoupb",
   "engines": {

@@ -1,5 +1,5 @@
 // @env browser
-import type { HealthReport, PluginHost, ProbeInput, ProbeOptions, ProbeReply } from './types'
+import type { CacheReport, HealthReport, PluginHost, ProbeInput, ProbeOptions, ProbeReply } from './types'
 
 export type * from './types'
 
@@ -39,6 +39,10 @@ export async function listModels(clientKeyId: string): Promise<string[]> {
 
 export function getHealth(): Promise<HealthReport> {
   return request('GET', 'api/health')
+}
+
+export function getCache(accountIds: string[], days: number): Promise<CacheReport> {
+  return request('POST', 'api/cache', { accountIds, days })
 }
 
 export function runProbe(input: ProbeInput): Promise<ProbeReply> {

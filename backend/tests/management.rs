@@ -1,5 +1,6 @@
 //! 验证宿主看到的管理接口和页面资源
 
+mod cache;
 mod health;
 mod probe;
 mod support;
@@ -116,6 +117,13 @@ async fn invalid_requests_return_json_errors_before_any_host_call() {
             400,
         ),
         ("POST", "api/models", None, 400),
+        ("POST", "api/cache", Some(json!({"days":1})), 400),
+        (
+            "POST",
+            "api/cache",
+            Some(json!({"accountIds":["a"],"days":"1"})),
+            400,
+        ),
         ("GET", "api/options", Some(json!({})), 400),
         ("POST", "api/other", None, 404),
         ("GET", "api/probe", None, 404),
@@ -188,10 +196,11 @@ async fn registration_matches_page_routes_and_manifest_resources() {
         assert!(resources.contains(&path.as_str()));
     }
     let routes = registration["routes"].as_array().unwrap();
-    assert_eq!(routes.len(), 4);
+    assert_eq!(routes.len(), 5);
     for (method, path) in [
         ("GET", "api/options"),
         ("GET", "api/health"),
+        ("POST", "api/cache"),
         ("POST", "api/models"),
         ("POST", "api/probe"),
     ] {

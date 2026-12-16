@@ -60,6 +60,18 @@ export interface HealthReport {
   lastUsedMs: Record<string, number>
 }
 
+export interface ModelUsage {
+  model: string
+  requests: number
+  inputTokens: number
+  cachedInputTokens: number
+}
+
+export interface CacheReport {
+  // 账号 ID 到各模型用量，输入最多的排最前
+  accounts: Record<string, ModelUsage[]>
+}
+
 export interface ProbeReply {
   accountId: string
   firstTokenMs: number | null

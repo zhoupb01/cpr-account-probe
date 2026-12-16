@@ -82,6 +82,47 @@ const lastUsedMs: Record<string, number> = {
   'acc-5': Date.now() - minute,
 }
 
+// [模型, 请求数, 输入 Token, 命中率]，acc-3 没有记录，acc-6 请求太少
+const usage: Record<string, [string, number, number, number][]> = {
+  'acc-1': [
+    [
+      'gpt-6.3-astra',
+      3000,
+      300_000_000,
+      0.97,
+    ],
+    [
+      'codex-auto-review',
+      400,
+      40_000_000,
+      0.91,
+    ],
+    ['gpt-6.2-sol', 200, 20_000_000, 0.9],
+    ['gpt-6-luna', 150, 15_000_000, 0.05],
+    ['gpt-6.1-terra', 100, 5_000_000, 0.88],
+  ],
+  'acc-2': [
+    [
+      'gpt-6.3-astra',
+      1000,
+      100_000_000,
+      0.98,
+    ],
+  ],
+  'acc-5': [
+    [
+      'gpt-6.3-astra',
+      600,
+      30_000_000,
+      0.8,
+    ],
+    ['gpt-6-luna', 200, 9_000_000, 0.6],
+  ],
+  'acc-6': [
+    ['gpt-6.3-astra', 3, 600, 0],
+  ],
+}
+
 function json(value: unknown, status = 200) {
   return { status, contentType: 'application/json', body: encoder.encode(JSON.stringify(value)).buffer }
 }
@@ -114,6 +155,20 @@ const request: PluginHost['request'] = async (input) => {
         health('acc-5', 'mixed', minute, 5 * minute, 12 * minute),
       ],
       lastUsedMs,
+    })
+  }
+  if (input.method === 'POST' && input.path === 'api/cache') {
+    const { accountIds, days } = JSON.parse(input.body!) as { accountIds: string[], days: number }
+    return json({
+      accounts: Object.fromEntries(accountIds.map(id => [
+        id,
+        (usage[id] ?? []).map(([model, requests, inputTokens, rate]) => ({
+          model,
+          requests: requests * days,
+          inputTokens: inputTokens * days,
+          cachedInputTokens: Math.round(inputTokens * days * rate),
+        })),
+      ])),
     })
   }
   if (input.method === 'POST' && input.path === 'api/models') {
