@@ -3,7 +3,7 @@
   "name": "account-probe",
   "displayName": "账号测试",
   "publisher": "zhoupb",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "给指定账号发一道题，看回答和耗时",
   "license": "MIT",
   "author": "zhoupb",
@@ -52,8 +52,7 @@
   ],
   "configurationSchema": {
     "type": "object",
-    "properties": {},
-    "additionalProperties": false
+    "properties": {}
   },
   "resources": {
     "web/index.html": "text/html",
